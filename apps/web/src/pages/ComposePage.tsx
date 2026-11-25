@@ -72,7 +72,7 @@ export function ComposePage() {
   return (
     <div className="mx-auto max-w-4xl px-6 py-5">
       <div className="mb-6 flex items-center gap-2">
-        <IconButton onClick={() => navigate(-1)} aria-label="Back">
+        <IconButton onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/scheduled"))} aria-label="Back">
           <ArrowLeftIcon />
         </IconButton>
         <h1 className="flex-1 text-lg font-semibold">Compose New Email</h1>

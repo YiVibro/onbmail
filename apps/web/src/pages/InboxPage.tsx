@@ -55,7 +55,7 @@ export function InboxPage({ status }: { status: EmailGroup }) {
       </div>
 
       <div className="flex-1">
-        {loading && !data ? (
+        {loading ? (
           Array.from({ length: 6 }).map((_, i) => <EmailRowSkeleton key={i} />)
         ) : items.length === 0 ? (
           q.trim() ? (

@@ -142,6 +142,16 @@ GET  /integrations/slack/install · /callback    GET/DELETE /api/integrations/sl
 3. With `RATE_LIMIT_WINDOW_SECONDS=120`, schedule 6 recipients with **hourly limit 2**: the extra emails move to
    later windows and a Slack alert arrives.
 
+## Tests
+```bash
+docker compose up -d redis
+npm test -w apps/server      # CSV extraction, encryption, and the Redis rate limiter
+npm run typecheck -w apps/server
+npm run typecheck -w apps/web
+```
+The rate-limiter tests run against real Redis and check: minimum spacing, the per-window cap, overflow moving to the start
+of a later window, ordering, concurrency safety (20 simultaneous callers), and sender independence.
+
 ## Assumptions, shortcuts and trade-offs
 - Email and password login from the Figma is **not built**; the assignment requires Google OAuth only.
 - Attachments, star/archive/delete actions and the filter button are not implemented.
@@ -149,4 +159,4 @@ GET  /integrations/slack/install · /callback    GET/DELETE /api/integrations/sl
   (they are not rebuilt from Postgres), so limits can briefly be exceeded right after such a loss.
 - Elasticsearch is eventually consistent (about a second). If it is down, search returns 503; sending is unaffected.
 - Dev-only: Elasticsearch runs with security off, and the `/dev` page is not mounted in production.
-- No automated test suite yet; behavior was verified manually against the demo script above.
+- Tests cover the pure logic and the Redis slot allocator (see below); the worker, API routes and UI were verified manually against the demo script.

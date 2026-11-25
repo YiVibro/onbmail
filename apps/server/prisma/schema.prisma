@@ -1,0 +1,107 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// SCHEDULED -> SENDING -> SENT | FAILED ; CANCELLED from SCHEDULED.
+// A rate-limited job simply stays SCHEDULED with a later scheduledAt.
+enum EmailStatus {
+  SCHEDULED
+  SENDING
+  SENT
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id               String            @id @default(cuid())
+  googleId         String            @unique
+  email            String            @unique
+  name             String
+  avatarUrl        String?
+  createdAt        DateTime          @default(now())
+  senders          Sender[]
+  campaigns        Campaign[]
+  emailJobs        EmailJob[]
+  slackIntegration SlackIntegration?
+}
+
+model Sender {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  fromEmail   String
+  smtpHost    String
+  smtpPort    Int
+  smtpUser    String
+  smtpPassEnc String // AES-GCM encrypted, never returned by the API
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  campaigns   Campaign[]
+  emailJobs   EmailJob[]
+
+  @@unique([userId, fromEmail])
+}
+
+model Campaign {
+  id              String     @id @default(cuid())
+  userId          String
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  senderId        String
+  sender          Sender     @relation(fields: [senderId], references: [id])
+  subject         String
+  bodyHtml        String
+  bodyText        String
+  startAt         DateTime
+  delaySeconds    Int // min gap between two sends from this sender
+  hourlyLimit     Int // max sends per hour window for this sender
+  totalRecipients Int
+  createdAt       DateTime   @default(now())
+  emailJobs       EmailJob[]
+}
+
+model EmailJob {
+  id          String      @id @default(cuid())
+  campaignId  String
+  campaign    Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  senderId    String
+  sender      Sender      @relation(fields: [senderId], references: [id])
+  toEmail     String
+  sequence    Int // order within the campaign, used to keep ordering on reschedule
+  status      EmailStatus @default(SCHEDULED)
+  scheduledAt DateTime // the slot allocated by the rate limiter
+  attempts    Int         @default(0)
+  slotReserved Boolean    @default(false) // true once the rate limiter assigned scheduledAt
+  leaseUntil  DateTime? // set while SENDING; expiry means the worker likely died
+  enqueuedAt  DateTime? // null => not yet in Redis; reconciler will enqueue
+  sentAt      DateTime?
+  messageId   String?
+  smtpResponse String?
+  previewUrl  String? // Ethereal preview link
+  lastError   String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([campaignId, toEmail])
+  @@index([userId, status, scheduledAt])
+  @@index([status, enqueuedAt])
+  @@index([status, leaseUntil])
+  @@index([senderId, sentAt])
+}
+
+model SlackIntegration {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  webhookUrlEnc  String // encrypted incoming-webhook URL
+  channel        String?
+  teamName       String?
+  createdAt      DateTime @default(now())
+}
